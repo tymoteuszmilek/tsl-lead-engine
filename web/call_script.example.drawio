@@ -1,0 +1,31 @@
+<mxfile host="app.diagrams.net" agent="tsl-lead-engine-demo">
+  <diagram id="demo-script" name="TSL Cold Call Flow">
+    <mxGraphModel dx="1000" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="2" value="&lt;b&gt;1. OTWARCIE (P1/P2)&lt;/b&gt;&lt;br&gt;Krótki fakt z researchu + pytanie, czy zlecenia z maili i plików trafiają do TMS ręcznie." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="220" y="40" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="3" value="&lt;b&gt;2. KWALIFIKACJA&lt;/b&gt;&lt;br&gt;Ile zleceń dziennie wpada mailowo (PDF / Excel) i jaki TMS/ERP działa obecnie w spedycji?" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="220" y="160" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="4" value="&lt;b&gt;3. OBIEKCJA: MAMY JUŻ TMS&lt;/b&gt;&lt;br&gt;Nie zastępujemy TMS-a — automatyzujemy tylko ekstrakcję i walidację danych przed importem." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="220" y="280" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="5" value="&lt;b&gt;4. ZAMKNIĘCIE (NEXT STEP)&lt;/b&gt;&lt;br&gt;Wysłanie 2-min wideo z importem do TMS lub umówienie 15-min demo na żywo." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="220" y="400" width="360" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" parent="1" source="2" target="3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" parent="1" source="3" target="4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" parent="1" source="4" target="5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

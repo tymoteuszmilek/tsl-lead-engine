@@ -1,0 +1,1736 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TSL Cold Call Engine — Kokpit</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <header class="border-b border-slate-800 bg-slate-900/90 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 flex-wrap">
+        <span class="font-bold text-lg tracking-tight text-white">TSL Cold Call Engine</span>
+        <span id="scriptVersionBadge" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">v1.0</span>
+        <nav class="flex gap-1 ml-2 flex-wrap">
+          <button onclick="switchTab('dialer')" id="tabDialer" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-blue-600 text-white">
+            Dialer / Kolejka
+          </button>
+          <button onclick="switchTab('companies')" id="tabCompanies" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">
+            Firmy &amp; Taski <span id="openTasksBadge" class="ml-1 text-xs px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300">0</span>
+          </button>
+          <button onclick="switchTab('calls')" id="tabCalls" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">
+            Historia rozmów
+          </button>
+          <button onclick="switchTab('diagram')" id="tabDiagram" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">
+            Schemat Draw.io
+          </button>
+          <button onclick="switchTab('costs')" id="tabCosts" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">
+            Koszty
+          </button>
+        </nav>
+      </div>
+      <div class="flex items-center gap-2 text-sm flex-wrap">
+        <div class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 flex items-center gap-2 text-xs">
+          <span class="text-slate-400">Kolejka:</span>
+          <span id="queueReadyBadge" class="font-semibold text-white">0</span>
+          <span class="text-slate-600">|</span>
+          <span class="text-slate-400">Magazyn 1a:</span>
+          <span id="warehouseBadge" class="font-semibold text-sky-400">0</span>
+          <button id="btnRefillQueue" onclick="startQueueRefill(30)" class="ml-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold" title="Dobierz +30 firm przez Step 2 (w razie potrzeby odpali Apify 2x + 1a)">
+            ⚡ +30
+          </button>
+        </div>
+        <button onclick="switchTab('costs')" id="headerCostPill" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-300 hover:text-white" title="Kliknij, aby zobaczyć rozbicie kosztów">
+          💰 Dziś: $0.000 | M-c: $0.00
+        </button>
+        <a href="/api/script/download-drawio" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-300 hover:text-white">
+          ⬇ .drawio
+        </a>
+        <div class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 flex items-center gap-2">
+          <span class="text-slate-400">Carbon:</span>
+          <span id="carbonCounter" class="font-semibold text-emerald-400">0 / 30</span>
+          <button id="btnCarbonAction" onclick="openCarbonModal()" class="ml-1 px-2.5 py-0.5 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold">
+            Analizuj
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-5">
+    <!-- ZAKŁADKA 1: DIALER -->
+    <section id="viewDialer" class="max-w-4xl mx-auto">
+      <div class="space-y-4">
+        <div id="emptyQueueBox" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-8 text-center space-y-4">
+          <h2 class="text-xl font-semibold text-white">Kolejka jest pusta</h2>
+          <p class="text-slate-400 text-sm">
+            Wszystkie zakwalifikowane firmy z tej paczki zostały obdzwonione albo odłożone na później.<br />
+            <span id="emptyWarehouseInfo" class="text-xs text-slate-500">Magazyn 1a: 0 firm</span>
+          </p>
+          <div id="emptyRefillStatus" class="hidden text-xs rounded-lg p-3 max-w-lg mx-auto"></div>
+          <div class="flex flex-wrap justify-center gap-2.5 pt-1">
+            <button id="btnEmptyRefill" onclick="startQueueRefill(30)" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm">
+              ⚡ Dobierz kolejne 30 firm (Step 2 / Apify 2x)
+            </button>
+            <button onclick="openCarbonModal()" class="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-sm">
+              🟣 Analizuj Carbona
+            </button>
+            <button onclick="loadCompany()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700">
+              🔄 Odśwież kolejkę
+            </button>
+          </div>
+        </div>
+
+        <div id="dialerCard" class="space-y-4">
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h1 id="compTitle" class="text-2xl font-bold text-white">-</h1>
+                  <span id="compStatusBadge" class="text-xs px-2.5 py-0.5 rounded-full font-medium">NEW</span>
+                </div>
+                <div class="text-sm text-slate-400 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                  <a id="compWebsite" href="#" target="_blank" class="text-blue-400 hover:underline"></a>
+                  <span id="compAddress"></span>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button id="btnSkipCompany" onclick="skipCompany()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300">
+                  Pomiń (+4h) ⏭
+                </button>
+                <div class="text-right px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700">
+                  <div class="text-[11px] uppercase text-slate-400">Score</div>
+                  <div id="compScore" class="text-lg font-bold text-emerald-400">-</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4 text-xs">
+              <div class="bg-slate-800/70 rounded-lg p-2.5">
+                <span class="text-slate-400 block">Spedytorzy</span>
+                <span id="compDispatchers" class="font-semibold text-white text-sm">-</span>
+              </div>
+              <div class="bg-slate-800/70 rounded-lg p-2.5">
+                <span class="text-slate-400 block">Pracownicy</span>
+                <span id="compEmployees" class="font-semibold text-white text-sm">-</span>
+              </div>
+              <div class="bg-slate-800/70 rounded-lg p-2.5">
+                <span class="text-slate-400 block">Rekrutacja</span>
+                <span id="compHiring" class="font-semibold text-amber-300 text-sm">-</span>
+              </div>
+              <div class="bg-slate-800/70 rounded-lg p-2.5">
+                <span class="text-slate-400 block">Typ transportu</span>
+                <span id="compTransport" class="font-semibold text-slate-200 truncate block" title="">-</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-3">Do kogo dzwonić + Most do Kwalifikacji &amp; Value (max 2)</h2>
+            <div id="contactsList" class="space-y-3"></div>
+          </div>
+
+          <!-- Nagrywanie i Wybór Mikrofonu -->
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">Nagrywanie i auto-analiza rozmowy</h2>
+                <p class="text-xs text-slate-500">Wybierz aktywny mikrofon — nagranie najpierw zapisuje się bezpiecznie w recordings/, potem trafia do AI.</p>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="recTimer" class="font-mono text-sm text-slate-300 hidden">00:00</span>
+                <button id="btnStartRec" onclick="startRecording()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm">
+                  ▶ Start rozmowy
+                </button>
+                <button id="btnStopRec" onclick="stopAndAnalyze()" class="hidden px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm animate-pulse">
+                  ⏹ Zakończ i analizuj
+                </button>
+                <button id="btnUseLatestFile" onclick="analyzeLatestFile()" class="hidden px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 border border-slate-700">
+                  Użyj pliku z recordings/
+                </button>
+                <button onclick="showManualCommit()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 border border-slate-700">
+                  Bez nagrania
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <label for="micSelect" class="text-xs text-slate-400">Źródło mikrofonu:</label>
+              <select id="micSelect" onchange="onMicChanged()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 max-w-xs">
+                <option value="">Domyślne urządzenie systemu</option>
+              </select>
+              <button type="button" onclick="refreshMicrophones(true)" title="Wykryj / odblokuj nazwy mikrofonów" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300">
+                🔄 Odśwież
+              </button>
+              <div id="micMeterWrap" class="hidden flex items-center gap-2 flex-1 min-w-[140px]">
+                <span class="text-[11px] text-slate-400">Poziom:</span>
+                <div class="h-2 flex-1 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                  <div id="micLevelBar" class="h-full bg-emerald-400 transition-all duration-75" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <div id="analyzeSpinner" class="hidden py-4 text-center text-sm text-blue-300 bg-blue-950/30 border border-blue-900/50 rounded-lg">
+              Transkrybuję i analizuję rozmowę (gemini-3.5-transcribe + gemini-4-hydrogen)...
+            </div>
+
+            <div id="commitBox" class="hidden border-t border-slate-800 pt-4 space-y-4">
+              <div id="aiFeedbackBox" class="hidden bg-slate-800/80 border border-slate-700 rounded-lg p-3 text-sm text-emerald-300"></div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">Wynik rozmowy (AI)</label>
+                  <select id="fOutcome" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="NO_ANSWER">NO_ANSWER (Nie odebrano)</option>
+                    <option value="GATEKEEPER">GATEKEEPER (Sekretariat)</option>
+                    <option value="OPEN_DEAL">OPEN_DEAL (Zainteresowany / Film / Demo)</option>
+                    <option value="CALLBACK">CALLBACK (Oddzwonić później)</option>
+                    <option value="BAD_TIMING">BAD_TIMING (Zły moment)</option>
+                    <option value="REJECTED">REJECTED (Odmowa / &lt;15 zleceń)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">Nowy status firmy</label>
+                  <select id="fCrmStatus" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    <option value="NEW">NEW</option>
+                    <option value="ATTEMPTED">ATTEMPTED</option>
+                    <option value="IN_PROGRESS">IN_PROGRESS</option>
+                    <option value="OPEN_DEAL">OPEN_DEAL</option>
+                    <option value="BAD_TIMING">BAD_TIMING</option>
+                    <option value="UNQUALIFIED">UNQUALIFIED</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">Odłóż z kolejki (godz.)</label>
+                  <input id="fSnoozeHours" type="number" min="0" value="0" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Z kim rozmawiałeś?</label>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="personaButtons">
+                  <button type="button" onclick="selectPersona('OWNER_CLEVEL')" data-persona="OWNER_CLEVEL" class="persona-btn px-3 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300">Właściciel / Zarząd</button>
+                  <button type="button" onclick="selectPersona('MANAGER')" data-persona="MANAGER" class="persona-btn px-3 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300">Kierownik / Manager</button>
+                  <button type="button" onclick="selectPersona('DISPATCHER')" data-persona="DISPATCHER" class="persona-btn px-3 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300">Spedytor / Dyspozytor</button>
+                  <button type="button" onclick="selectPersona('OTHER')" data-persona="OTHER" class="persona-btn px-3 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300">Inna / Sekretariat</button>
+                </div>
+              </div>
+
+              <div class="bg-slate-800/50 border border-slate-700 rounded-lg p-3 space-y-2">
+                <label class="flex items-center gap-2 text-sm font-medium text-slate-200 cursor-pointer">
+                  <input type="checkbox" id="fCreateTask" class="rounded bg-slate-700 border-slate-600" />
+                  Utwórz Task / Follow-up
+                </label>
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input id="fTaskTitle" type="text" placeholder="Np. Wysłać film na maila z rozmowy" class="sm:col-span-3 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white" />
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-400">Za dni:</span>
+                    <input id="fTaskDays" type="number" min="0" value="0" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label class="text-xs text-slate-400">Twoje przeczucie (dla Carbona)</label>
+                    <button type="button" id="btnGutMic" onclick="toggleGutVoice()" class="text-xs text-blue-400 hover:underline">🎙️ Podyktuj</button>
+                  </div>
+                  <textarea id="fVoiceSummary" rows="3" placeholder="Co wyczułeś z tonu, na czym się zawahał, jaki TMS mają..." class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+                </div>
+                <div>
+                  <label class="text-xs text-slate-400 block mb-1">Twoja notatka na firmie (opcjonalnie)</label>
+                  <textarea id="fUserNotes" rows="3" placeholder="Kogo pytać następnym razem, mail, szczegóły..." class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+                </div>
+              </div>
+
+              <div id="audioPlayerBox" class="hidden bg-slate-950/60 border border-slate-800 rounded-lg p-2.5 flex items-center gap-3">
+                <span class="text-xs text-slate-400 shrink-0">🎧 Odsłuch:</span>
+                <audio id="callAudioPlayer" controls class="w-full h-8"></audio>
+              </div>
+
+              <details class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+                <summary class="text-xs text-slate-400 cursor-pointer">Pełna transkrypcja (kliknij, aby rozwinąć)</summary>
+                <pre id="fTranscriptPreview" class="mt-2 text-xs text-slate-300 whitespace-pre-wrap font-sans"></pre>
+              </details>
+
+              <div class="flex justify-end gap-2">
+                <button id="btnCommitCall" onclick="commitCall()" class="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-wait text-white font-semibold text-sm">
+                  ✅ Zatwierdź i następna firma
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Research AI</h3>
+              <p id="compAiNotes" class="text-xs text-slate-300 whitespace-pre-line leading-relaxed">-</p>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Ostatnie rozmowy &amp; Taski</h3>
+              <div id="compHistory" class="text-xs text-slate-300 space-y-2">-</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ZAKŁADKA 2: FIRMY (lewo) & TASKI (prawo - sidebar) -->
+    <section id="viewCompanies" class="hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-base font-semibold text-white">Zakwalifikowane firmy</h2>
+            <div class="flex flex-wrap gap-2">
+              <input id="filterSearch" oninput="loadCompaniesTable()" type="text" placeholder="Szukaj firmy / domeny..." class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white" />
+              <select id="filterStatus" onchange="loadCompaniesTable()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white">
+                <option value="ALL">Wszystkie statusy</option>
+                <option value="NEW">NEW</option>
+                <option value="ATTEMPTED">ATTEMPTED</option>
+                <option value="IN_PROGRESS">IN_PROGRESS</option>
+                <option value="OPEN_DEAL">OPEN_DEAL</option>
+                <option value="BAD_TIMING">BAD_TIMING</option>
+                <option value="UNQUALIFIED">UNQUALIFIED</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="text-xs uppercase text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="py-2 pr-3">Score</th>
+                  <th class="py-2 pr-3">Firma</th>
+                  <th class="py-2 pr-3">Główny tel.</th>
+                  <th class="py-2 pr-3">Sped.</th>
+                  <th class="py-2 pr-3">Rekrutacja</th>
+                  <th class="py-2 pr-3">Status</th>
+                  <th class="py-2">Akcja</th>
+                </tr>
+              </thead>
+              <tbody id="companiesTableBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <aside class="lg:col-span-4 lg:sticky lg:top-20 bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Taski / Follow-upy</h2>
+            <div class="flex gap-1 text-xs">
+              <button onclick="setTaskFilter('OPEN')" id="btnTaskOpen" class="px-2.5 py-1 rounded bg-blue-600 text-white font-medium">
+                Otwarte (<span id="cntTaskOpen">0</span>)
+              </button>
+              <button onclick="setTaskFilter('DONE')" id="btnTaskDone" class="px-2.5 py-1 rounded bg-slate-800 text-slate-400 hover:text-white">
+                Ukończone (<span id="cntTaskDone">0</span>)
+              </button>
+            </div>
+          </div>
+          <div id="tasksList" class="space-y-2 text-sm max-h-[70vh] overflow-y-auto pr-1"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ZAKŁADKA 3: HISTORIA ROZMÓW -->
+    <section id="viewCalls" class="hidden max-w-5xl mx-auto space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold text-white">Historia rozmów (transkrypcje, przeczucia i odsłuch)</h2>
+          <p class="text-xs text-slate-400">Dokładnie te same transkrypcje i przeczucia trafiają do analizy Carbona.</p>
+        </div>
+        <button onclick="loadCallsHistory()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200">
+          🔄 Odśwież
+        </button>
+      </div>
+      <div id="callsHistoryList" class="space-y-3"></div>
+    </section>
+
+    <!-- ZAKŁADKA 4: SCHEMAT DRAW.IO -->
+    <section id="viewDiagram" class="hidden max-w-6xl mx-auto space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="setDiagramMode('view')" id="btnDiagView" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-blue-600 text-white">
+            Podgląd schematu
+          </button>
+          <button onclick="setDiagramMode('edit')" id="btnDiagEdit" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">
+            ✏️ Edytuj w Draw.io
+          </button>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap text-xs">
+          <span id="drawioSaveBadge" class="text-emerald-400 font-medium">✅ Zsynchronizowano z bazą</span>
+          <label class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer">
+            ⬆ Wgraj plik .drawio
+            <input type="file" accept=".drawio,.xml" onchange="uploadDrawioFile(this)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <div id="diagPanelView" class="bg-white rounded-xl p-4 text-slate-900 min-h-[70vh]">
+        <div id="drawioContainer" class="w-full overflow-x-auto"></div>
+      </div>
+
+      <div id="diagPanelEdit" class="hidden bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        <iframe id="drawioEditorFrame" class="w-full h-[80vh] border-0 bg-white"></iframe>
+      </div>
+    </section>
+
+    <!-- ZAKŁADKA 5: KOSZTY NA ŻYWO -->
+    <section id="viewCosts" class="hidden max-w-6xl mx-auto space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">Koszty systemu na żywo</h2>
+          <p class="text-xs text-slate-400">Wszystkie wywołania Vertex AI (pipeline, transkrypcja, Carbon) oraz Apify logowane w bazie PostgresSQL.</p>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs">
+          <button onclick="loadCosts('today')" id="btnCostToday" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Dziś</button>
+          <button onclick="loadCosts('month')" id="btnCostMonth" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">Ten miesiąc</button>
+          <button onclick="loadCosts('all')" id="btnCostAll" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Wszystko</button>
+          <button onclick="loadCosts()" class="ml-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">🔄 Odśwież</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Dzisiaj (tokeny + Apify)</div>
+          <div id="costTodayUsd" class="text-2xl font-bold text-emerald-400 mt-1">$0.0000</div>
+          <div id="costTodayPln" class="text-xs text-slate-500 mt-0.5">~0.00 zł</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Ten miesiąc (tokeny + Apify)</div>
+          <div id="costMonthUsd" class="text-2xl font-bold text-blue-400 mt-1">$0.0000</div>
+          <div id="costMonthPln" class="text-xs text-slate-500 mt-0.5">~0.00 zł</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Łącznie od początku</div>
+          <div id="costAllUsd" class="text-2xl font-bold text-white mt-1">$0.0000</div>
+          <div id="costAllPln" class="text-xs text-slate-500 mt-0.5">~0.00 zł</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Google Search (ten m-c)</div>
+          <div id="costSearchCount" class="text-2xl font-bold text-amber-300 mt-1">0 / 5000</div>
+          <div id="costSearchExtra" class="text-xs text-slate-500 mt-0.5">Poza pulą: $0.00</div>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+        <h3 class="text-sm font-semibold text-white">Rozbicie wg etapu i modelu</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="text-xs uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-2 pr-3">Etap</th>
+                <th class="py-2 pr-3">Model / Narzędzie</th>
+                <th class="py-2 pr-3">Wywołania</th>
+                <th class="py-2 pr-3">Tokeny IN (Cache)</th>
+                <th class="py-2 pr-3">OUT + Think</th>
+                <th class="py-2 pr-3">Audio (s)</th>
+                <th class="py-2 pr-3">Search</th>
+                <th class="py-2 text-right">Koszt USD</th>
+              </tr>
+            </thead>
+            <tbody id="costBySourceBody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+        <h3 class="text-sm font-semibold text-white">Ostatnie 40 operacji (na żywo)</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-2 pr-3">Czas</th>
+                <th class="py-2 pr-3">Etap</th>
+                <th class="py-2 pr-3">Model</th>
+                <th class="py-2 pr-3">Firma</th>
+                <th class="py-2 pr-3">Tokeny (in/out)</th>
+                <th class="py-2 pr-3">Search</th>
+                <th class="py-2 text-right">Koszt</th>
+              </tr>
+            </thead>
+            <tbody id="costRecentBody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODAL CARBONA -->
+    <div id="carbonModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-bold text-white">Analiza strategiczna (Carbon)</h2>
+          <button onclick="closeCarbonModal()" class="text-slate-400 hover:text-white text-sm">✕ Zamknij (działa w tle)</button>
+        </div>
+
+        <div id="carbonLoading" class="hidden text-sm text-purple-300 py-6 text-center space-y-2">
+          <div>Analizuję rozmowy, wagi ICP i aktualny schemat Draw.io (gemini-4-carbon)...</div>
+          <div class="text-xs text-slate-400">Możesz zamknąć to okno i dzwonić dalej — po zakończeniu raport będzie czekał w górnej belce.</div>
+        </div>
+
+        <div id="carbonErrorBox" class="hidden bg-rose-950/40 border border-rose-700/60 rounded-lg p-4 text-sm text-rose-200 space-y-3">
+          <div id="carbonErrorText"></div>
+          <button onclick="startCarbonAnalysis(true)" class="px-3 py-1.5 rounded bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold">
+            Spróbuj ponownie
+          </button>
+        </div>
+
+        <div id="carbonContent" class="hidden space-y-4 text-sm">
+          <div class="bg-slate-800/70 rounded-lg p-3">
+            <div class="text-xs uppercase text-slate-400 mb-1">Wnioski z rozmów</div>
+            <div id="cSummary" class="whitespace-pre-line text-slate-200"></div>
+          </div>
+          <div class="bg-slate-800/70 rounded-lg p-3">
+            <div class="text-xs uppercase text-slate-400 mb-1">Co poprawić w Draw.io</div>
+            <ul id="cDrawio" class="list-disc pl-5 text-amber-200 space-y-1"></ul>
+          </div>
+          <div class="bg-slate-800/70 rounded-lg p-3">
+            <div class="text-xs uppercase text-slate-400 mb-1">Zmiany wag ICP</div>
+            <div id="cWeightsDiff" class="text-xs font-mono text-emerald-300 space-y-0.5"></div>
+          </div>
+          <div>
+            <label class="text-xs uppercase text-slate-400 block mb-1">Nowe hook_guidelines (możesz edytować)</label>
+            <textarea id="cGuidelines" rows="5" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2.5 text-xs text-white"></textarea>
+          </div>
+
+          <label class="flex items-center gap-2 text-xs text-emerald-300 cursor-pointer bg-emerald-950/30 border border-emerald-800/40 rounded-lg px-3 py-2">
+            <input type="checkbox" id="chkRefillAfterCarbon" checked class="rounded bg-slate-700 border-slate-600" />
+            Po zatwierdzeniu wersji od razu dobierz nową paczkę +30 firm do kolejki (Step 2 wg nowej wersji, w razie potrzeby Apify 2x + 1a)
+          </label>
+
+          <div class="flex flex-wrap justify-between gap-2 pt-2">
+            <div class="flex gap-2">
+              <button onclick="discardCarbonProposal()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-300 text-xs">
+                Odrzuć raport
+              </button>
+              <button onclick="startCarbonAnalysis(true)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs">
+                🔄 Przelicz jeszcze raz
+              </button>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="closeCarbonModal()" class="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 text-sm">Zamknij</button>
+              <button id="btnApproveCarbon" onclick="approveCarbonProposal()" class="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-sm">
+                ✅ Zatwierdź wersję i przelicz kolejkę
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const STATUS_COLORS = {
+      NEW: "bg-blue-500/20 text-blue-300 border border-blue-500/40",
+      ATTEMPTED: "bg-indigo-500/20 text-indigo-300 border border-indigo-500/40",
+      IN_PROGRESS: "bg-amber-500/20 text-amber-300 border border-amber-500/40",
+      OPEN_DEAL: "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40",
+      BAD_TIMING: "bg-slate-600/30 text-slate-300 border border-slate-500/40",
+      UNQUALIFIED: "bg-rose-500/20 text-rose-300 border border-rose-500/40",
+    };
+
+    let currentCompany = null;
+    let selectedPersona = "DISPATCHER";
+    let usedRecordingName = null;
+    let callCapture = null;
+    let gutCapture = null;
+    let recTimerInterval = null;
+    let recSeconds = 0;
+    let lastCarbonBundle = null;
+    let carbonPollTimer = null;
+    let refillPollTimer = null;
+    let taskFilter = "OPEN";
+    let allTasksCache = [];
+    let currentCostPeriod = "month";
+
+    let diagramMode = "view";
+    let diagramLoaded = false;
+    let viewerScriptLoaded = false;
+    let currentDrawioXml = null;
+    let editorInitialized = false;
+    let drawioAutosaveTimer = null;
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function formatBold(s) {
+      return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong class="text-white font-semibold">$1</strong>');
+    }
+
+    function onMicChanged() {
+      const val = document.getElementById("micSelect").value;
+      localStorage.setItem("tsl_mic_device_id", val);
+    }
+
+    async function refreshMicrophones(requestPerm = false) {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      try {
+        if (requestPerm) {
+          const tmp = await navigator.mediaDevices.getUserMedia({ audio: true });
+          tmp.getTracks().forEach(t => t.stop());
+        }
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const inputs = devices.filter(d => d.kind === "audioinput");
+        const sel = document.getElementById("micSelect");
+        const saved = localStorage.getItem("tsl_mic_device_id") || sel.value;
+        if (!inputs.length) {
+          sel.innerHTML = `<option value="">Brak mikrofonu</option>`;
+          return;
+        }
+        sel.innerHTML = inputs.map((d, i) => {
+          const label = d.label || `Mikrofon #${i + 1} (kliknij 🔄)`;
+          const selected = d.deviceId === saved ? "selected" : "";
+          return `<option value="${esc(d.deviceId)}" ${selected}>${esc(label)}</option>`;
+        }).join("");
+      } catch (err) {
+        if (requestPerm) alert("Brak dostępu do mikrofonu: " + err.message);
+      }
+    }
+
+    navigator.mediaDevices?.addEventListener?.("devicechange", () => refreshMicrophones(false));
+
+    async function acquireMicStream() {
+      const devId = document.getElementById("micSelect")?.value;
+      const baseAudio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+      if (devId) {
+        try {
+          return await navigator.mediaDevices.getUserMedia({
+            audio: { ...baseAudio, deviceId: { exact: devId } },
+          });
+        } catch {
+          return await navigator.mediaDevices.getUserMedia({
+            audio: { deviceId: { ideal: devId } },
+          });
+        }
+      }
+      return await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
+    }
+
+    function ensureViewerScript() {
+      if (viewerScriptLoaded || window.GraphViewer) {
+        viewerScriptLoaded = true;
+        return Promise.resolve();
+      }
+      return new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "https://viewer.diagrams.net/js/viewer-static.min.js";
+        s.onload = () => { viewerScriptLoaded = true; resolve(); };
+        s.onerror = () => reject(new Error("Nie udało się załadować viewer-static.min.js"));
+        document.head.appendChild(s);
+      });
+    }
+
+    async function switchTab(tab) {
+      document.getElementById("viewDialer").classList.toggle("hidden", tab !== "dialer");
+      document.getElementById("viewCompanies").classList.toggle("hidden", tab !== "companies");
+      document.getElementById("viewCalls").classList.toggle("hidden", tab !== "calls");
+      document.getElementById("viewDiagram").classList.toggle("hidden", tab !== "diagram");
+      document.getElementById("viewCosts").classList.toggle("hidden", tab !== "costs");
+
+      const activeCls = "px-3 py-1.5 rounded-lg text-sm font-medium bg-blue-600 text-white";
+      const idleCls = "px-3 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700";
+      document.getElementById("tabDialer").className = tab === "dialer" ? activeCls : idleCls;
+      document.getElementById("tabCompanies").className = tab === "companies" ? activeCls : idleCls;
+      document.getElementById("tabCalls").className = tab === "calls" ? activeCls : idleCls;
+      document.getElementById("tabDiagram").className = tab === "diagram" ? activeCls : idleCls;
+      document.getElementById("tabCosts").className = tab === "costs" ? activeCls : idleCls;
+
+      if (tab === "companies") {
+        await Promise.all([loadCompaniesTable(), loadTasks()]);
+      } else if (tab === "calls") {
+        await loadCallsHistory();
+      } else if (tab === "diagram") {
+        await loadDiagramTabData();
+      } else if (tab === "costs") {
+        await loadCosts();
+      }
+    }
+
+    async function loadDiagramTabData() {
+      const res = await fetch("/api/script/drawio-config");
+      const data = await res.json();
+      currentDrawioXml = data.raw_xml;
+      document.getElementById("drawioSaveBadge").textContent = `✅ Zsynchronizowano z bazą (${data.version_tag})`;
+
+      const container = document.getElementById("drawioContainer");
+      if (!data.exists) {
+        container.innerHTML = "<p class='p-6 text-sm text-slate-600'>Brak pliku <code>web/call_script.drawio</code>.</p>";
+        return;
+      }
+
+      if (diagramMode === "view" && !diagramLoaded) {
+        await ensureViewerScript();
+        container.innerHTML = "";
+        const div = document.createElement("div");
+        div.className = "mxgraph";
+        div.style.maxWidth = "100%";
+        div.setAttribute("data-mxgraph", data.mxgraph);
+        container.appendChild(div);
+        diagramLoaded = true;
+        if (window.GraphViewer) window.GraphViewer.processElements();
+      }
+    }
+
+    async function setDiagramMode(mode) {
+      diagramMode = mode;
+      const activeCls = "px-3 py-1.5 rounded-lg text-sm font-medium bg-blue-600 text-white";
+      const idleCls = "px-3 py-1.5 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700";
+      document.getElementById("btnDiagView").className = mode === "view" ? activeCls : idleCls;
+      document.getElementById("btnDiagEdit").className = mode === "edit" ? activeCls : idleCls;
+
+      document.getElementById("diagPanelView").classList.toggle("hidden", mode !== "view");
+      document.getElementById("diagPanelEdit").classList.toggle("hidden", mode !== "edit");
+
+      if (mode === "view") {
+        diagramLoaded = false;
+        await loadDiagramTabData();
+      } else if (mode === "edit") {
+        await loadDiagramTabData();
+        const frame = document.getElementById("drawioEditorFrame");
+        if (!editorInitialized) {
+          editorInitialized = true;
+          frame.src = "https://embed.diagrams.net/?embed=1&ui=kennedy&spin=1&proto=json&saveAndExit=0";
+        } else if (currentDrawioXml && frame.contentWindow) {
+          frame.contentWindow.postMessage(JSON.stringify({
+            action: "load",
+            xml: currentDrawioXml,
+            autosave: 1
+          }), "*");
+        }
+      }
+    }
+
+    async function saveDrawioXml(xml, explicitSave) {
+      const badge = document.getElementById("drawioSaveBadge");
+      const frame = document.getElementById("drawioEditorFrame");
+      badge.textContent = "⏳ Synchronizuję z bazą...";
+      badge.className = "text-amber-400 font-medium";
+      try {
+        const res = await fetch("/api/script/save-drawio", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ xml }),
+        });
+        if (!res.ok) throw new Error(await res.text());
+        const out = await res.json();
+        currentDrawioXml = xml;
+        diagramLoaded = false;
+        const hhmm = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        badge.textContent = `✅ Zsynchronizowano z bazą (${out.version_tag}, ${hhmm})`;
+        badge.className = "text-emerald-400 font-medium";
+        if (explicitSave && frame?.contentWindow) {
+          frame.contentWindow.postMessage(JSON.stringify({
+            action: "status",
+            message: "Zapisano w bazie!",
+            modified: false
+          }), "*");
+        }
+      } catch (err) {
+        badge.textContent = "❌ Błąd synchronizacji";
+        badge.className = "text-rose-400 font-medium";
+        if (explicitSave) alert("Błąd zapisu Draw.io: " + err.message);
+      }
+    }
+
+    window.addEventListener("message", async (evt) => {
+      if (!evt.origin.includes("diagrams.net")) return;
+      let msg;
+      try { msg = JSON.parse(evt.data); } catch { return; }
+      const frame = document.getElementById("drawioEditorFrame");
+      if (!frame || !frame.contentWindow) return;
+
+      if (msg.event === "init") {
+        frame.contentWindow.postMessage(JSON.stringify({
+          action: "load",
+          xml: currentDrawioXml || "",
+          autosave: 1
+        }), "*");
+      } else if (msg.event === "autosave" && msg.xml) {
+        if (drawioAutosaveTimer) clearTimeout(drawioAutosaveTimer);
+        drawioAutosaveTimer = setTimeout(() => saveDrawioXml(msg.xml, false), 900);
+      } else if (msg.event === "save" && msg.xml) {
+        if (drawioAutosaveTimer) clearTimeout(drawioAutosaveTimer);
+        await saveDrawioXml(msg.xml, true);
+      } else if (msg.event === "exit") {
+        setDiagramMode("view");
+      }
+    });
+
+    async function uploadDrawioFile(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/script/upload-drawio", { method: "POST", body: form });
+      input.value = "";
+      if (!res.ok) {
+        alert("Błąd uploadu: " + await res.text());
+        return;
+      }
+      diagramLoaded = false;
+      editorInitialized = false;
+      await loadDiagramTabData();
+      alert("Wgrano nowy plik .drawio i zsynchronizowano z bazą!");
+    }
+
+    function updateRefillBadge(status, message, error) {
+      const btn = document.getElementById("btnRefillQueue");
+      const emptyBtn = document.getElementById("btnEmptyRefill");
+      const emptyBoxMsg = document.getElementById("emptyRefillStatus");
+
+      if (status === "running") {
+        btn.textContent = "⏳ +30...";
+        btn.disabled = true;
+        btn.className = "ml-1 px-2 py-0.5 rounded bg-amber-600 text-white font-semibold animate-pulse cursor-wait";
+        if (emptyBtn) emptyBtn.disabled = true;
+        emptyBoxMsg.textContent = message || "Pobieram nowe firmy w tle (Apify 2x -> 1a -> Step 2)...";
+        emptyBoxMsg.className = "text-xs rounded-lg p-3 max-w-lg mx-auto bg-amber-950/40 border border-amber-700/50 text-amber-200";
+        emptyBoxMsg.classList.remove("hidden");
+        startRefillPolling();
+      } else if (status === "error") {
+        btn.textContent = "⚠️ +30";
+        btn.disabled = false;
+        btn.className = "ml-1 px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold";
+        btn.title = error || "Błąd pobierania";
+        if (emptyBtn) emptyBtn.disabled = false;
+        emptyBoxMsg.textContent = error || "Błąd podczas dobierania firm.";
+        emptyBoxMsg.className = "text-xs rounded-lg p-3 max-w-lg mx-auto bg-rose-950/40 border border-rose-700/50 text-rose-200";
+        emptyBoxMsg.classList.remove("hidden");
+        stopRefillPolling();
+      } else {
+        btn.textContent = "⚡ +30";
+        btn.disabled = false;
+        btn.className = "ml-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold";
+        if (emptyBtn) emptyBtn.disabled = false;
+        if (status === "ready" && message) {
+          emptyBoxMsg.textContent = "✅ " + message;
+          emptyBoxMsg.className = "text-xs rounded-lg p-3 max-w-lg mx-auto bg-emerald-950/40 border border-emerald-700/50 text-emerald-200";
+          emptyBoxMsg.classList.remove("hidden");
+        } else {
+          emptyBoxMsg.classList.add("hidden");
+        }
+        stopRefillPolling();
+      }
+    }
+
+    function startRefillPolling() {
+      if (refillPollTimer) return;
+      refillPollTimer = setInterval(async () => {
+        try {
+          const res = await fetch("/api/queue/refill/status");
+          const st = await res.json();
+          updateRefillBadge(st.status, st.message, st.error);
+          if (st.status !== "running") {
+            await refreshState();
+            if (st.status === "ready" && !currentCompany) {
+              await loadCompany();
+            }
+          }
+        } catch {}
+      }, 3000);
+    }
+
+    function stopRefillPolling() {
+      if (refillPollTimer) {
+        clearInterval(refillPollTimer);
+        refillPollTimer = null;
+      }
+    }
+
+    async function startQueueRefill(batchSize = 30) {
+      updateRefillBadge("running", `Pobieram +${batchSize} firm w tle...`, null);
+      const res = await fetch(`/api/queue/refill?batch_size=${batchSize}&allow_apify=true`, { method: "POST" });
+      const st = await res.json();
+      updateRefillBadge(st.status, st.message, st.error);
+    }
+
+    function updateCarbonBadge(status) {
+      const btn = document.getElementById("btnCarbonAction");
+      if (status === "running") {
+        btn.textContent = "⏳ Pracuje...";
+        btn.className = "ml-1 px-2.5 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold animate-pulse";
+        startCarbonPolling();
+      } else if (status === "ready") {
+        btn.textContent = "🟣 Raport gotowy";
+        btn.className = "ml-1 px-2.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold";
+        stopCarbonPolling();
+      } else if (status === "error") {
+        btn.textContent = "⚠️ Błąd";
+        btn.className = "ml-1 px-2.5 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold";
+        stopCarbonPolling();
+      } else {
+        btn.textContent = "Analizuj";
+        btn.className = "ml-1 px-2.5 py-0.5 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold";
+        stopCarbonPolling();
+      }
+    }
+
+    function startCarbonPolling() {
+      if (carbonPollTimer) return;
+      carbonPollTimer = setInterval(async () => {
+        try {
+          const res = await fetch("/api/feedback/status");
+          const st = await res.json();
+          updateCarbonBadge(st.status);
+          if (!document.getElementById("carbonModal").classList.contains("hidden") && st.status !== "running") {
+            renderCarbonState(st);
+          }
+          if (st.status !== "running") await refreshState();
+        } catch {}
+      }, 2500);
+    }
+
+    function stopCarbonPolling() {
+      if (carbonPollTimer) {
+        clearInterval(carbonPollTimer);
+        carbonPollTimer = null;
+      }
+    }
+
+    async function refreshState() {
+      const res = await fetch("/api/state");
+      const data = await res.json();
+      document.getElementById("carbonCounter").textContent = `${data.pending_carbon_count} / 30`;
+      document.getElementById("openTasksBadge").textContent = data.open_tasks_count;
+      const verEl = document.getElementById("scriptVersionBadge");
+      if (verEl) verEl.textContent = data.script_version;
+
+      document.getElementById("queueReadyBadge").textContent = data.queue_ready_count ?? 0;
+      document.getElementById("warehouseBadge").textContent = data.warehouse_1a_count ?? 0;
+      const apifyTxt = data.apify_last_limit ? `Ostatni limit Apify: ${data.apify_last_limit}/kat. (następny 2x)` : "Następny Apify: 50/kat. (~200 miejsc)";
+      document.getElementById("emptyWarehouseInfo").textContent = `Magazyn 1a: ${data.warehouse_1a_count ?? 0} firm · ${apifyTxt}`;
+
+      const pill = document.getElementById("headerCostPill");
+      if (pill && data.today_cost_usd !== undefined) {
+        pill.textContent = `💰 Dziś: $${Number(data.today_cost_usd).toFixed(3)} | M-c: $${Number(data.month_cost_usd).toFixed(2)}`;
+      }
+      updateCarbonBadge(data.carbon_status);
+      updateRefillBadge(data.refill_status, data.refill_message, data.refill_error);
+
+      const btnLatest = document.getElementById("btnUseLatestFile");
+      if (data.latest_recording) {
+        btnLatest.classList.remove("hidden");
+        btnLatest.textContent = `🔄 Ponów analizę: ${data.latest_recording}`;
+      } else {
+        btnLatest.classList.add("hidden");
+      }
+    }
+
+    async function loadCompany(companyId = null, excludeId = null) {
+      const params = new URLSearchParams();
+      if (companyId !== null) params.set("company_id", companyId);
+      if (excludeId !== null) params.set("exclude_id", excludeId);
+      const qs = params.toString();
+      const res = await fetch(qs ? `/api/queue/next?${qs}` : "/api/queue/next");
+      const data = await res.json();
+      currentCompany = data.company;
+
+      document.getElementById("commitBox").classList.add("hidden");
+      document.getElementById("analyzeSpinner").classList.add("hidden");
+      document.getElementById("aiFeedbackBox").classList.add("hidden");
+      document.getElementById("audioPlayerBox").classList.add("hidden");
+      document.getElementById("callAudioPlayer").removeAttribute("src");
+      usedRecordingName = null;
+
+      if (!currentCompany) {
+        document.getElementById("dialerCard").classList.add("hidden");
+        document.getElementById("emptyQueueBox").classList.remove("hidden");
+        return;
+      }
+
+      document.getElementById("dialerCard").classList.remove("hidden");
+      document.getElementById("emptyQueueBox").classList.add("hidden");
+
+      const c = currentCompany;
+      document.getElementById("compTitle").textContent = c.title;
+      const badge = document.getElementById("compStatusBadge");
+      badge.textContent = c.crm_status;
+      badge.className = `text-xs px-2.5 py-0.5 rounded-full font-medium ${STATUS_COLORS[c.crm_status] || STATUS_COLORS.NEW}`;
+
+      const webA = document.getElementById("compWebsite");
+      webA.href = c.website || `https://${c.domain}`;
+      webA.textContent = c.domain || c.website || "";
+      document.getElementById("compAddress").textContent = c.address || "";
+      document.getElementById("compScore").textContent = c.total_score ?? "-";
+      document.getElementById("compDispatchers").textContent = c.estimated_dispatchers ?? "-";
+      document.getElementById("compEmployees").textContent = c.estimated_employees ?? "-";
+      document.getElementById("compHiring").textContent = `${c.hiring_signal || "NO_SIGNAL"} (${c.dispatcher_openings_count || 0})`;
+      const trEl = document.getElementById("compTransport");
+      trEl.textContent = c.transport_type || "-";
+      trEl.title = c.transport_type || "";
+
+      document.getElementById("compAiNotes").textContent = c.ai_notes || "Brak notatek AI.";
+      document.getElementById("fUserNotes").value = c.user_notes || "";
+      document.getElementById("fVoiceSummary").value = "";
+      document.getElementById("fTranscriptPreview").textContent = "";
+
+      const contacts = c.contacts_json || [];
+      const listEl = document.getElementById("contactsList");
+      if (contacts.length > 0) {
+        listEl.innerHTML = contacts.slice(0, 2).map((ct, idx) => {
+          const prio = ct.call_priority || 3;
+          const isGatekeeper = prio >= 3;
+          const who = ct.contact_name ? `${esc(ct.contact_name)} — ${esc(ct.role)}` : esc(ct.role || "Kontakt");
+          const hook = ct.call_hook || (idx === 0 ? c.call_hook : "") || "";
+          const resist = ct.hook_resistance || "";
+          const afterTransfer = ct.after_transfer || "";
+          const val = ct.value_prop || "";
+          const src = ct.source_url
+            ? (ct.source_url.startsWith("http")
+                ? `<a href="${esc(ct.source_url)}" target="_blank" class="text-[11px] text-slate-400 hover:text-blue-400 underline" title="${esc(ct.source_url)}">[źródło]</a>`
+                : `<span class="text-[11px] text-slate-500">[${esc(ct.source_url)}]</span>`)
+            : "";
+          const hookLabel = isGatekeeper
+            ? "🎯 Start (Przejście P3/P4 -> do P1/P2):"
+            : "🎯 Start (Most do Kwalifikacji):";
+          const resistLabel = isGatekeeper
+            ? "🛡️ Gdy 'w jakiej sprawie?' / odmowa numeru:"
+            : "🛡️ Gdy opór na starcie ('O co chodzi / sprzedaż?'):";
+          const valLabel = isGatekeeper
+            ? "💎 Value (kontekst pod decydenta P1/P2):"
+            : "💎 Value dla tej roli:";
+          return `
+            <div class="rounded-lg border ${idx === 0 ? 'border-emerald-500/40 bg-emerald-950/20' : 'border-slate-800 bg-slate-800/40'} p-3 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">P${prio}</span>
+                  <a href="tel:${esc(ct.phone)}" class="text-base font-bold text-emerald-400 hover:underline">${esc(ct.phone)}</a>
+                  <span class="text-sm text-white font-medium">${who}</span>
+                  ${src}
+                </div>
+              </div>
+              ${hook ? `<div class="text-sm text-slate-200 whitespace-pre-line bg-slate-950/60 rounded p-2.5 border border-slate-800/80"><div class="text-[11px] font-semibold uppercase tracking-wider text-blue-300 mb-1">${hookLabel}</div>${formatBold(hook)}</div>` : ""}
+              ${resist ? `<div class="text-sm text-amber-100/90 whitespace-pre-line bg-amber-950/25 rounded p-2.5 border border-amber-700/40"><div class="text-[11px] font-semibold uppercase tracking-wider text-amber-300 mb-1">${resistLabel}</div>${formatBold(resist)}</div>` : ""}
+              ${afterTransfer ? `<div class="text-sm text-indigo-100/90 whitespace-pre-line bg-indigo-950/30 rounded p-2.5 border border-indigo-700/40"><div class="text-[11px] font-semibold uppercase tracking-wider text-indigo-300 mb-1">➡️ Po przełączeniu do P1/P2 (lub gdy to decydent):</div>${formatBold(afterTransfer)}</div>` : ""}
+              ${val ? `<div class="text-sm text-emerald-100/90 whitespace-pre-line bg-emerald-950/25 rounded p-2.5 border border-emerald-800/40"><div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400 mb-1">${valLabel}</div>${formatBold(val)}</div>` : ""}
+            </div>
+          `;
+        }).join("");
+      } else {
+        listEl.innerHTML = `
+          <div class="rounded-lg border border-slate-800 bg-slate-800/40 p-3">
+            <a href="tel:${esc(c.phone_maps)}" class="text-base font-bold text-emerald-400 hover:underline">${esc(c.phone_maps || "Brak telefonu")}</a>
+            <span class="text-xs text-slate-400 ml-2">(Google Maps · P3)</span>
+            ${c.call_hook ? `<p class="mt-2 text-sm text-slate-200 whitespace-pre-line bg-slate-950/50 rounded p-2.5">${formatBold(c.call_hook)}</p>` : ""}
+          </div>
+        `;
+      }
+
+      const histParts = [];
+      (data.open_tasks || []).forEach(t => {
+        histParts.push(`<div class="p-2 rounded bg-amber-950/30 border border-amber-800/50 text-amber-200">📌 TASK: ${esc(t.title)}</div>`);
+      });
+      (data.recent_calls || []).forEach(cl => {
+        const dt = cl.called_at ? new Date(cl.called_at).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+        const audioHtml = cl.recording_name
+          ? `<audio controls preload="none" src="/api/calls/recording/${encodeURIComponent(cl.recording_name)}" class="w-full h-7 mt-1.5"></audio>`
+          : "";
+        const txHtml = cl.anonymized_transcript
+          ? `<details class="mt-1.5"><summary class="text-[11px] text-blue-400 cursor-pointer hover:underline">Pokaż transkrypcję</summary><pre class="mt-1 text-[11px] text-slate-300 whitespace-pre-wrap font-sans bg-slate-950/60 p-2 rounded border border-slate-800">${esc(cl.anonymized_transcript)}</pre></details>`
+          : "";
+        histParts.push(`
+          <div class="p-2.5 rounded bg-slate-800/60 border border-slate-800 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span><b>${esc(cl.outcome)}</b> (${esc(cl.contact_persona)})</span>
+              <span class="text-[11px] text-slate-400">${esc(dt)}</span>
+            </div>
+            ${cl.voice_summary ? `<div class="text-amber-200/90"><b>Przeczucie:</b> ${esc(cl.voice_summary)}</div>` : ""}
+            ${cl.ai_feedback ? `<div class="text-emerald-300/90"><b>AI:</b> ${esc(cl.ai_feedback)}</div>` : ""}
+            ${audioHtml}
+            ${txHtml}
+          </div>
+        `);
+      });
+      document.getElementById("compHistory").innerHTML = histParts.length ? histParts.join("") : "<span class='text-slate-500'>Brak wcześniejszych prób.</span>";
+    }
+
+    function selectPersona(p) {
+      selectedPersona = p;
+      document.querySelectorAll(".persona-btn").forEach(btn => {
+        const active = btn.dataset.persona === p;
+        btn.className = active
+          ? "persona-btn px-3 py-2 rounded-lg text-xs font-semibold border border-blue-500 bg-blue-600/30 text-white"
+          : "persona-btn px-3 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300";
+      });
+    }
+
+    function downsampleTo16k(float32Chunks, inputSampleRate) {
+      let totalLen = 0;
+      for (const c of float32Chunks) totalLen += c.length;
+      const merged = new Float32Array(totalLen);
+      let offset = 0;
+      for (const c of float32Chunks) {
+        merged.set(c, offset);
+        offset += c.length;
+      }
+
+      const targetRate = 16000;
+      if (inputSampleRate === targetRate) return merged;
+
+      const ratio = inputSampleRate / targetRate;
+      const newLen = Math.max(1, Math.floor(merged.length / ratio));
+      const result = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        const start = Math.floor(i * ratio);
+        const end = Math.min(merged.length, Math.floor((i + 1) * ratio));
+        let sum = 0;
+        let count = 0;
+        for (let j = start; j < end; j++) {
+          sum += merged[j];
+          count++;
+        }
+        result[i] = count > 0 ? sum / count : 0;
+      }
+      return result;
+    }
+
+    function encodeWavBlob(float32Samples, sampleRate = 16000) {
+      const buffer = new ArrayBuffer(44 + float32Samples.length * 2);
+      const view = new DataView(buffer);
+      const writeStr = (off, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+      };
+
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + float32Samples.length * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, float32Samples.length * 2, true);
+
+      let pos = 44;
+      for (let i = 0; i < float32Samples.length; i++, pos += 2) {
+        const s = Math.max(-1, Math.min(1, float32Samples[i]));
+        view.setInt16(pos, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      }
+      return new Blob([buffer], { type: "audio/wav" });
+    }
+
+    async function beginWavCapture(onLevelPct) {
+      const stream = await acquireMicStream();
+      await refreshMicrophones(false);
+
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx();
+      if (ctx.state === "suspended") await ctx.resume();
+
+      const src = ctx.createMediaStreamSource(stream);
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+
+      const chunks = [];
+      proc.onaudioprocess = (e) => {
+        const input = e.inputBuffer.getChannelData(0);
+        chunks.push(new Float32Array(input));
+        if (onLevelPct) {
+          let peak = 0;
+          for (let i = 0; i < input.length; i++) {
+            const v = Math.abs(input[i]);
+            if (v > peak) peak = v;
+          }
+          onLevelPct(Math.min(100, Math.round(peak * 220)));
+        }
+      };
+
+      src.connect(proc);
+      proc.connect(gain);
+      gain.connect(ctx.destination);
+
+      return { stream, ctx, src, proc, gain, chunks, sampleRate: ctx.sampleRate };
+    }
+
+    function finishWavCapture(cap) {
+      try { cap.proc.disconnect(); } catch {}
+      try { cap.src.disconnect(); } catch {}
+      try { cap.gain.disconnect(); } catch {}
+      try { cap.stream.getTracks().forEach(t => t.stop()); } catch {}
+      try { cap.ctx.close(); } catch {}
+
+      const down = downsampleTo16k(cap.chunks, cap.sampleRate);
+      return encodeWavBlob(down, 16000);
+    }
+
+    async function startRecording() {
+      try {
+        const wrap = document.getElementById("micMeterWrap");
+        const bar = document.getElementById("micLevelBar");
+        wrap.classList.remove("hidden");
+
+        callCapture = await beginWavCapture((pct) => {
+          bar.style.width = `${pct}%`;
+          bar.className = pct > 5
+            ? "h-full bg-emerald-400 transition-all duration-75"
+            : "h-full bg-slate-500 transition-all duration-75";
+        });
+
+        recSeconds = 0;
+        document.getElementById("recTimer").textContent = "00:00";
+        document.getElementById("recTimer").classList.remove("hidden");
+        document.getElementById("btnStartRec").classList.add("hidden");
+        document.getElementById("btnStopRec").classList.remove("hidden");
+
+        recTimerInterval = setInterval(() => {
+          recSeconds++;
+          const m = String(Math.floor(recSeconds / 60)).padStart(2, "0");
+          const s = String(recSeconds % 60).padStart(2, "0");
+          document.getElementById("recTimer").textContent = `${m}:${s}`;
+        }, 1000);
+      } catch (err) {
+        document.getElementById("micMeterWrap").classList.add("hidden");
+        alert("Brak dostępu do wybranego mikrofonu: " + err.message);
+      }
+    }
+
+    async function stopAndAnalyze() {
+      if (!callCapture) return;
+      clearInterval(recTimerInterval);
+      document.getElementById("micMeterWrap").classList.add("hidden");
+      document.getElementById("micLevelBar").style.width = "0%";
+      document.getElementById("btnStopRec").classList.add("hidden");
+      document.getElementById("btnStartRec").classList.remove("hidden");
+      document.getElementById("recTimer").classList.add("hidden");
+
+      const wavBlob = finishWavCapture(callCapture);
+      callCapture = null;
+
+      if (wavBlob.size < 2000) {
+        alert("Nagranie było puste — wybrane źródło mikrofonu nie podało dźwięku.");
+        showManualCommit();
+        return;
+      }
+
+      const upForm = new FormData();
+      upForm.append("company_id", currentCompany.id);
+      upForm.append("audio", wavBlob, "call.wav");
+
+      document.getElementById("analyzeSpinner").textContent = "Zapisuję plik WAV na dysku...";
+      document.getElementById("analyzeSpinner").classList.remove("hidden");
+      document.getElementById("commitBox").classList.add("hidden");
+
+      try {
+        const upRes = await fetch("/api/calls/upload-audio", { method: "POST", body: upForm });
+        if (!upRes.ok) throw new Error(await upRes.text());
+        const upData = await upRes.json();
+        usedRecordingName = upData.recording_name;
+
+        const btnLatest = document.getElementById("btnUseLatestFile");
+        btnLatest.classList.remove("hidden");
+        btnLatest.textContent = `🔄 Ponów analizę: ${upData.recording_name}`;
+
+        await analyzeSavedRecording(upData.recording_name);
+      } catch (err) {
+        document.getElementById("analyzeSpinner").classList.add("hidden");
+        alert("Błąd zapisu audio: " + err.message);
+        showManualCommit();
+      }
+    }
+
+    async function analyzeSavedRecording(recordingName) {
+      const form = new FormData();
+      form.append("company_id", currentCompany.id);
+      form.append("voice_summary", document.getElementById("fVoiceSummary").value || "");
+      form.append("recording_name", recordingName);
+      document.getElementById("analyzeSpinner").textContent = `Nagranie zapisane (${recordingName}). Analizuję przez AI...`;
+      await runAnalyze(form);
+    }
+
+    async function analyzeLatestFile() {
+      const form = new FormData();
+      form.append("company_id", currentCompany.id);
+      form.append("voice_summary", document.getElementById("fVoiceSummary").value || "");
+      form.append("use_latest_recording", "true");
+      document.getElementById("analyzeSpinner").textContent = "Analizuję zapisany plik z recordings/...";
+      await runAnalyze(form);
+    }
+
+    async function runAnalyze(form) {
+      document.getElementById("analyzeSpinner").classList.remove("hidden");
+      document.getElementById("commitBox").classList.add("hidden");
+      try {
+        const res = await fetch("/api/calls/analyze", { method: "POST", body: form });
+        if (!res.ok) {
+          let errMsg = await res.text();
+          try { errMsg = JSON.parse(errMsg).detail || errMsg; } catch {}
+          throw new Error(errMsg);
+        }
+        const data = await res.json();
+        populateCommitForm(data);
+        await refreshState();
+      } catch (err) {
+        alert(
+          "Błąd analizy audio (nagranie JEST bezpiecznie zapisane w recordings/):\n\n" +
+          err.message +
+          "\n\nMożesz kliknąć 'Ponów analizę' albo uzupełnić wynik ręcznie."
+        );
+        await refreshState();
+        showManualCommit();
+      } finally {
+        document.getElementById("analyzeSpinner").classList.add("hidden");
+      }
+    }
+
+    function populateCommitForm(data) {
+      if (data.used_recording_name) {
+        usedRecordingName = data.used_recording_name;
+      }
+      const playerBox = document.getElementById("audioPlayerBox");
+      const player = document.getElementById("callAudioPlayer");
+      if (usedRecordingName) {
+        player.src = `/api/calls/recording/${encodeURIComponent(usedRecordingName)}?t=${Date.now()}`;
+        playerBox.classList.remove("hidden");
+      } else {
+        playerBox.classList.add("hidden");
+      }
+
+      document.getElementById("commitBox").classList.remove("hidden");
+      document.getElementById("fOutcome").value = data.suggested_outcome || "NO_ANSWER";
+      document.getElementById("fCrmStatus").value = data.suggested_crm_status || "ATTEMPTED";
+      selectPersona(data.suggested_persona || "DISPATCHER");
+
+      const out = data.suggested_outcome;
+      const snooze = (out === "NO_ANSWER" || out === "GATEKEEPER") ? 4 : ((out === "CALLBACK" || out === "BAD_TIMING") ? 24 : 0);
+      document.getElementById("fSnoozeHours").value = snooze;
+
+      const hasTask = Boolean(data.suggested_task_title);
+      document.getElementById("fCreateTask").checked = hasTask;
+      document.getElementById("fTaskTitle").value = data.suggested_task_title || "";
+      document.getElementById("fTaskDays").value = data.suggested_task_days >= 0 ? data.suggested_task_days : 0;
+
+      document.getElementById("fTranscriptPreview").textContent = data.anonymized_transcript || "(brak tekstu rozmowy)";
+      const fb = document.getElementById("aiFeedbackBox");
+      if (data.tactical_feedback) {
+        fb.textContent = "💡 Hydrogen: " + data.tactical_feedback;
+        fb.classList.remove("hidden");
+      } else {
+        fb.classList.add("hidden");
+      }
+    }
+
+    function showManualCommit() {
+      populateCommitForm({
+        suggested_outcome: "NO_ANSWER",
+        suggested_crm_status: "ATTEMPTED",
+        suggested_persona: "DISPATCHER",
+        suggested_task_title: "",
+        suggested_task_days: -1,
+        anonymized_transcript: "",
+        tactical_feedback: "",
+      });
+    }
+
+    async function toggleGutVoice() {
+      const btn = document.getElementById("btnGutMic");
+      if (gutCapture) {
+        btn.textContent = "⏳ Zamieniam na tekst...";
+        const wavBlob = finishWavCapture(gutCapture);
+        gutCapture = null;
+        try {
+          const form = new FormData();
+          form.append("audio", wavBlob, "note.wav");
+          const res = await fetch("/api/calls/transcribe-note", { method: "POST", body: form });
+          if (!res.ok) throw new Error(await res.text());
+          const data = await res.json();
+          const area = document.getElementById("fVoiceSummary");
+          area.value = (area.value ? area.value + " " : "") + (data.text || "");
+          await refreshState();
+        } catch (err) {
+          alert("Błąd dyktowania: " + err.message);
+        } finally {
+          btn.textContent = "🎙️ Podyktuj";
+        }
+        return;
+      }
+      try {
+        gutCapture = await beginWavCapture(null);
+        btn.textContent = "⏹ Stop dyktowania";
+      } catch (err) {
+        alert("Brak dostępu do mikrofonu: " + err.message);
+      }
+    }
+
+    async function commitCall() {
+      if (!currentCompany) return;
+      const btn = document.getElementById("btnCommitCall");
+      if (btn.disabled) return;
+      btn.disabled = true;
+      const origText = btn.textContent;
+      btn.textContent = "⏳ Zapisuję...";
+
+      const committedId = currentCompany.id;
+      try {
+        const payload = {
+          company_id: committedId,
+          outcome: document.getElementById("fOutcome").value,
+          crm_status: document.getElementById("fCrmStatus").value,
+          contact_persona: selectedPersona,
+          anonymized_transcript: document.getElementById("fTranscriptPreview").textContent === "(brak tekstu rozmowy)"
+            ? "" : document.getElementById("fTranscriptPreview").textContent,
+          voice_summary: document.getElementById("fVoiceSummary").value,
+          ai_feedback: document.getElementById("aiFeedbackBox").textContent.replace("💡 Hydrogen: ", ""),
+          user_notes: document.getElementById("fUserNotes").value,
+          snooze_hours: parseInt(document.getElementById("fSnoozeHours").value || "0", 10),
+          create_task: document.getElementById("fCreateTask").checked,
+          task_title: document.getElementById("fTaskTitle").value,
+          task_days: parseInt(document.getElementById("fTaskDays").value || "0", 10),
+          used_recording_name: usedRecordingName,
+        };
+        const res = await fetch("/api/calls/commit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error(await res.text());
+        await Promise.all([refreshState(), loadCompany(null, committedId)]);
+      } catch (err) {
+        alert("Błąd zapisu rozmowy: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+
+    async function skipCompany() {
+      if (!currentCompany) return;
+      const btn = document.getElementById("btnSkipCompany");
+      btn.disabled = true;
+      const skippedId = currentCompany.id;
+      try {
+        const res = await fetch(`/api/companies/${skippedId}/skip?hours=4`, { method: "POST" });
+        if (!res.ok) throw new Error(await res.text());
+        await Promise.all([refreshState(), loadCompany(null, skippedId)]);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function loadCompaniesTable() {
+      const status = document.getElementById("filterStatus").value;
+      const q = document.getElementById("filterSearch").value;
+      const res = await fetch(`/api/companies?crm_status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      const tbody = document.getElementById("companiesTableBody");
+      tbody.innerHTML = data.companies.map(c => {
+        const phone = (c.contacts_json && c.contacts_json[0]?.phone) || c.phone_maps || "-";
+        const colorCls = STATUS_COLORS[c.crm_status] || STATUS_COLORS.NEW;
+        return `
+          <tr onclick="openInDialer(${c.id})" class="hover:bg-slate-800/40 cursor-pointer">
+            <td class="py-2.5 pr-3 font-bold text-emerald-400">${c.total_score ?? "-"}</td>
+            <td class="py-2.5 pr-3">
+              <div class="font-medium text-white">${esc(c.title)}</div>
+              <div class="text-xs text-slate-400">${esc(c.domain)}</div>
+            </td>
+            <td class="py-2.5 pr-3 font-mono text-xs text-slate-200">${esc(phone)}</td>
+            <td class="py-2.5 pr-3 text-slate-300">${c.estimated_dispatchers ?? "-"}</td>
+            <td class="py-2.5 pr-3 text-xs text-slate-300">${esc(c.hiring_signal || "NO_SIGNAL")} (${c.dispatcher_openings_count || 0})</td>
+            <td class="py-2.5 pr-3">
+              <select onclick="event.stopPropagation()" onchange="updateRowStatus(${c.id}, this.value)" class="text-xs rounded-full px-2.5 py-1 font-medium ${colorCls}">
+                ${["NEW","ATTEMPTED","IN_PROGRESS","OPEN_DEAL","BAD_TIMING","UNQUALIFIED"].map(st =>
+                  `<option value="${st}" ${st === c.crm_status ? "selected" : ""} class="bg-slate-900 text-white">${st}</option>`
+                ).join("")}
+              </select>
+            </td>
+            <td class="py-2.5">
+              <button onclick="event.stopPropagation(); openInDialer(${c.id})" class="px-2.5 py-1 rounded bg-blue-600/80 hover:bg-blue-500 text-white text-xs font-medium">
+                Dzwonimy
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function updateRowStatus(id, crm_status) {
+      await fetch(`/api/companies/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ crm_status }),
+      });
+      loadCompaniesTable();
+    }
+
+    function openInDialer(id) {
+      switchTab("dialer");
+      loadCompany(id);
+    }
+
+    function setTaskFilter(mode) {
+      taskFilter = mode;
+      document.getElementById("btnTaskOpen").className = mode === "OPEN"
+        ? "px-2.5 py-1 rounded bg-blue-600 text-white font-medium"
+        : "px-2.5 py-1 rounded bg-slate-800 text-slate-400 hover:text-white";
+      document.getElementById("btnTaskDone").className = mode === "DONE"
+        ? "px-2.5 py-1 rounded bg-blue-600 text-white font-medium"
+        : "px-2.5 py-1 rounded bg-slate-800 text-slate-400 hover:text-white";
+      renderTasks();
+    }
+
+    function renderTasks() {
+      const openTasks = allTasksCache.filter(t => t.status === "OPEN");
+      const doneTasks = allTasksCache.filter(t => t.status !== "OPEN");
+      document.getElementById("cntTaskOpen").textContent = openTasks.length;
+      document.getElementById("cntTaskDone").textContent = doneTasks.length;
+      document.getElementById("openTasksBadge").textContent = openTasks.length;
+
+      const visible = taskFilter === "OPEN" ? openTasks : doneTasks;
+      const box = document.getElementById("tasksList");
+      if (!visible.length) {
+        box.innerHTML = taskFilter === "OPEN"
+          ? "<p class='text-slate-500 text-xs py-2'>Brak otwartych tasków 🎉</p>"
+          : "<p class='text-slate-500 text-xs py-2'>Brak ukończonych tasków.</p>";
+        return;
+      }
+
+      box.innerHTML = visible.map(t => {
+        const done = t.status === "DONE";
+        const due = t.due_at ? new Date(t.due_at).toLocaleDateString("pl-PL") : "Dziś";
+        const phone = (t.contacts_json && t.contacts_json[0]?.phone) || t.phone_maps || "";
+        return `
+          <div class="p-2.5 rounded-lg border border-slate-800 ${done ? 'opacity-60 bg-slate-900/40' : 'bg-slate-800/40'} space-y-1">
+            <div class="flex items-start gap-2.5">
+              <input type="checkbox" ${done ? "checked" : ""} onchange="toggleTask(${t.id})" class="mt-0.5 rounded bg-slate-700 border-slate-600 cursor-pointer" />
+              <div class="min-w-0 flex-1">
+                <div class="${done ? 'line-through text-slate-400' : 'text-white font-medium'} text-xs leading-snug break-words">${esc(t.title)}</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">${esc(t.company_title)} · ${due}</div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pl-6 text-[11px]">
+              ${phone ? `<a href="tel:${esc(phone)}" class="text-emerald-400 font-mono hover:underline">${esc(phone)}</a>` : "<span></span>"}
+              <button onclick="openInDialer(${t.company_id})" class="text-blue-400 hover:underline">Otwórz →</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function loadTasks() {
+      const res = await fetch("/api/tasks");
+      const data = await res.json();
+      allTasksCache = data.tasks || [];
+      renderTasks();
+    }
+
+    async function toggleTask(id) {
+      await fetch(`/api/tasks/${id}/toggle`, { method: "POST" });
+      await loadTasks();
+    }
+
+    async function loadCallsHistory() {
+      const res = await fetch("/api/calls");
+      const data = await res.json();
+      const box = document.getElementById("callsHistoryList");
+      const calls = data.calls || [];
+      if (!calls.length) {
+        box.innerHTML = "<div class='bg-slate-900 border border-slate-800 rounded-xl p-6 text-sm text-slate-500 text-center'>Brak zapisanych rozmów.</div>";
+        return;
+      }
+      box.innerHTML = calls.map(cl => {
+        const dt = cl.called_at ? new Date(cl.called_at).toLocaleString("pl-PL") : "";
+        const carbonBadge = cl.outcome === "NO_ANSWER"
+          ? `<span class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-400">Pomijane przez Carbona</span>`
+          : (cl.analyzed_version
+              ? `<span class="text-[11px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40">Carbon: ${esc(cl.analyzed_version)}</span>`
+              : `<span class="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Czeka na Carbona</span>`);
+        return `
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2.5 text-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <button onclick="openInDialer(${cl.company_id})" class="font-semibold text-white hover:text-blue-400 hover:underline">${esc(cl.company_title)}</button>
+                <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-medium">${esc(cl.outcome)}</span>
+                <span class="text-xs text-slate-400">${esc(cl.contact_persona)}</span>
+                ${carbonBadge}
+              </div>
+              <span class="text-xs text-slate-400">${esc(dt)}</span>
+            </div>
+            ${cl.voice_summary ? `<div class="text-xs bg-slate-800/70 rounded-lg p-2.5 text-amber-200"><b>Przeczucie:</b> ${esc(cl.voice_summary)}</div>` : ""}
+            ${cl.ai_feedback ? `<div class="text-xs bg-slate-800/50 rounded-lg p-2.5 text-emerald-300"><b>Hydrogen:</b> ${esc(cl.ai_feedback)}</div>` : ""}
+            ${cl.recording_name ? `<audio controls preload="none" src="/api/calls/recording/${encodeURIComponent(cl.recording_name)}" class="w-full h-8"></audio>` : ""}
+            ${cl.anonymized_transcript
+              ? `<details class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><summary class="text-xs text-slate-400 cursor-pointer">Pełna transkrypcja</summary><pre class="mt-2 text-xs text-slate-300 whitespace-pre-wrap font-sans">${esc(cl.anonymized_transcript)}</pre></details>`
+              : `<div class="text-xs text-slate-500">(Brak transkrypcji tekstowej)</div>`}
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function loadCosts(period = null) {
+      if (period) currentCostPeriod = period;
+      const activeCls = "px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold";
+      const idleCls = "px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700";
+      document.getElementById("btnCostToday").className = currentCostPeriod === "today" ? activeCls : idleCls;
+      document.getElementById("btnCostMonth").className = currentCostPeriod === "month" ? activeCls : idleCls;
+      document.getElementById("btnCostAll").className = currentCostPeriod === "all" ? activeCls : idleCls;
+
+      const res = await fetch(`/api/costs?period=${encodeURIComponent(currentCostPeriod)}`);
+      const data = await res.json();
+      const s = data.summary || {};
+      const USD_TO_PLN = 4.05;
+
+      const tUsd = Number(s.today_usd || 0);
+      const mUsd = Number(s.month_usd || 0);
+      const aUsd = Number(s.all_usd || 0);
+      document.getElementById("costTodayUsd").textContent = `$${tUsd.toFixed(4)}`;
+      document.getElementById("costTodayPln").textContent = `~${(tUsd * USD_TO_PLN).toFixed(2)} zł`;
+      document.getElementById("costMonthUsd").textContent = `$${mUsd.toFixed(4)}`;
+      document.getElementById("costMonthPln").textContent = `~${(mUsd * USD_TO_PLN).toFixed(2)} zł`;
+      document.getElementById("costAllUsd").textContent = `$${aUsd.toFixed(4)}`;
+      document.getElementById("costAllPln").textContent = `~${(aUsd * USD_TO_PLN).toFixed(2)} zł`;
+
+      const mSearch = Number(s.month_search_queries || 0);
+      const extraSearch = Math.max(0, mSearch - 5000);
+      document.getElementById("costSearchCount").textContent = `${mSearch} / 5000`;
+      document.getElementById("costSearchExtra").textContent = `Poza darmową pulą: $${(extraSearch * 0.014).toFixed(2)}`;
+
+      const bySrc = data.by_source || [];
+      document.getElementById("costBySourceBody").innerHTML = bySrc.length
+        ? bySrc.map(r => `
+            <tr>
+              <td class="py-2 pr-3 font-medium text-white">${esc(r.source)}</td>
+              <td class="py-2 pr-3 text-xs text-slate-300 font-mono">${esc(r.model)}</td>
+              <td class="py-2 pr-3 text-slate-200">${r.calls}</td>
+              <td class="py-2 pr-3 text-xs text-slate-300">${Number(r.input_tokens).toLocaleString("pl-PL")} (${Number(r.cached_tokens).toLocaleString("pl-PL")})</td>
+              <td class="py-2 pr-3 text-xs text-slate-300">${Number(r.output_tokens).toLocaleString("pl-PL")}</td>
+              <td class="py-2 pr-3 text-xs text-slate-300">${Number(r.audio_seconds || 0).toFixed(1)}s</td>
+              <td class="py-2 pr-3 text-xs text-amber-300">${r.search_queries}</td>
+              <td class="py-2 text-right font-semibold text-emerald-400">$${Number(r.cost_usd).toFixed(5)}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="8" class="py-4 text-center text-slate-500 text-xs">Brak wpisów w wybranym okresie.</td></tr>`;
+
+      const rec = data.recent || [];
+      document.getElementById("costRecentBody").innerHTML = rec.length
+        ? rec.map(r => {
+            const dt = r.created_at ? new Date(r.created_at).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+            return `
+              <tr>
+                <td class="py-1.5 pr-3 text-slate-400">${esc(dt)}</td>
+                <td class="py-1.5 pr-3 text-white font-medium">${esc(r.source)}</td>
+                <td class="py-1.5 pr-3 text-slate-400 font-mono">${esc(r.model)}</td>
+                <td class="py-1.5 pr-3 text-slate-300">${r.company_title ? esc(r.company_title) : "-"}</td>
+                <td class="py-1.5 pr-3 text-slate-300">${r.input_tokens} / ${r.output_tokens}</td>
+                <td class="py-1.5 pr-3 text-amber-300">${r.search_queries}</td>
+                <td class="py-1.5 text-right font-mono text-emerald-400">$${Number(r.cost_usd).toFixed(5)}</td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="7" class="py-4 text-center text-slate-500 text-xs">Brak operacji.</td></tr>`;
+    }
+
+    function renderCarbonState(st) {
+      const loading = document.getElementById("carbonLoading");
+      const errBox = document.getElementById("carbonErrorBox");
+      const content = document.getElementById("carbonContent");
+
+      loading.classList.add("hidden");
+      errBox.classList.add("hidden");
+      content.classList.add("hidden");
+
+      if (st.status === "running") {
+        loading.classList.remove("hidden");
+        startCarbonPolling();
+        return;
+      }
+      if (st.status === "error") {
+        document.getElementById("carbonErrorText").textContent = st.error || "Błąd analizy Carbona.";
+        errBox.classList.remove("hidden");
+        return;
+      }
+      if (st.status === "ready" && st.bundle) {
+        lastCarbonBundle = st.bundle;
+        const prop = lastCarbonBundle.proposal;
+        document.getElementById("cSummary").textContent = prop.executive_summary_pl;
+        document.getElementById("cDrawio").innerHTML = (prop.drawio_changes_pl || []).length
+          ? prop.drawio_changes_pl.map(x => `<li>${esc(x)}</li>`).join("")
+          : "<li>Brak zmian w Draw.io — obecny skrypt działa dobrze.</li>";
+
+        const diffs = [];
+        for (const [k, oldV] of Object.entries(lastCarbonBundle.old_weights)) {
+          const newV = prop.proposed_weights[k];
+          if (oldV !== newV) diffs.push(`${k}: ${oldV} -> ${newV}`);
+        }
+        document.getElementById("cWeightsDiff").innerHTML = diffs.length
+          ? diffs.map(d => `<div>${esc(d)}</div>`).join("")
+          : "<div>Wagi bez zmian.</div>";
+
+        document.getElementById("cGuidelines").value = prop.new_hook_guidelines;
+        content.classList.remove("hidden");
+      }
+    }
+
+    async function openCarbonModal() {
+      document.getElementById("carbonModal").classList.remove("hidden");
+      const res = await fetch("/api/feedback/status");
+      const st = await res.json();
+      if (st.status === "idle") {
+        await startCarbonAnalysis(false);
+      } else {
+        renderCarbonState(st);
+      }
+    }
+
+    async function startCarbonAnalysis(force = false) {
+      renderCarbonState({ status: "running" });
+      updateCarbonBadge("running");
+      const res = await fetch(`/api/feedback/analyze?force=${force ? "true" : "false"}`, { method: "POST" });
+      const st = await res.json();
+      updateCarbonBadge(st.status);
+      renderCarbonState(st);
+    }
+
+    async function discardCarbonProposal() {
+      await fetch("/api/feedback/discard", { method: "POST" });
+      lastCarbonBundle = null;
+      updateCarbonBadge("idle");
+      closeCarbonModal();
+    }
+
+    function closeCarbonModal() {
+      document.getElementById("carbonModal").classList.add("hidden");
+    }
+
+    async function approveCarbonProposal() {
+      if (!lastCarbonBundle) return;
+      const btn = document.getElementById("btnApproveCarbon");
+      btn.disabled = true;
+      try {
+        lastCarbonBundle.proposal.new_hook_guidelines = document.getElementById("cGuidelines").value;
+        const res = await fetch("/api/feedback/apply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(lastCarbonBundle),
+        });
+        if (!res.ok) throw new Error(await res.text());
+        const out = await res.json();
+        const doRefill = document.getElementById("chkRefillAfterCarbon")?.checked;
+        lastCarbonBundle = null;
+        closeCarbonModal();
+        await refreshState();
+        await loadCompany();
+        if (doRefill) {
+          await startQueueRefill(30);
+        } else {
+          alert(`Zapisano ${out.new_version} i przeliczono ${out.recalculated_companies} firm.`);
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    (async () => {
+      await refreshMicrophones(false);
+      await refreshState();
+      await loadCompany();
+    })();
+  </script>
+</body>
+</html>

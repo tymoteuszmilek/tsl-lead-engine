@@ -1,0 +1,29 @@
+# Środowisko i Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+
+# Sekrety i konfiguracja lokalna
+.env
+.env.*
+!.env.example
+secrets/
+
+# Prywatne dane, nagrania, cache i komercyjny skrypt
+recordings/
+.cache/
+web/call_script.drawio
+web/call_script.drawio.xml
+
+# macOS / zewnętrzny dysk exFAT
+.DS_Store
+._*
+**/.DS_Store
+**/._*
+# IDE
+.idea/
+.vscode/
